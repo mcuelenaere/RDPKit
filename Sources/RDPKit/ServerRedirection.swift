@@ -1,5 +1,108 @@
 import Foundation
 
+/// A Server Redirection PDU ([MS-RDPBCGR] 2.2.13.1) handed to
+/// ``RDPConnectionConfiguration/serverRedirectionHandler`` so a caller or broker
+/// can build the next connection configuration (for example, re-running an AVD
+/// gateway broker instead of opening TCP directly to the target).
+public struct RDPServerRedirection: Equatable, Sendable {
+    public var sessionID: UInt32
+    public var targetHost: String?
+    public var targetFQDN: String?
+    public var targetNetAddress: String?
+    public var targetNetBIOSName: String?
+    public var targetNetAddresses: [String]
+    public var loadBalanceInfo: Data?
+    public var routingToken: Data?
+    public var username: String?
+    public var domain: String?
+    public var passwordCookie: Data?
+    public var passwordIsPKEncrypted: Bool
+    public var redirectionGuid: Data?
+    public var targetCertificate: Data?
+    public var noRedirect: Bool
+
+    public init(
+        sessionID: UInt32,
+        targetHost: String? = nil,
+        targetFQDN: String? = nil,
+        targetNetAddress: String? = nil,
+        targetNetBIOSName: String? = nil,
+        targetNetAddresses: [String] = [],
+        loadBalanceInfo: Data? = nil,
+        routingToken: Data? = nil,
+        username: String? = nil,
+        domain: String? = nil,
+        passwordCookie: Data? = nil,
+        passwordIsPKEncrypted: Bool = false,
+        redirectionGuid: Data? = nil,
+        targetCertificate: Data? = nil,
+        noRedirect: Bool = false
+    ) {
+        self.sessionID = sessionID
+        self.targetHost = targetHost
+        self.targetFQDN = targetFQDN
+        self.targetNetAddress = targetNetAddress
+        self.targetNetBIOSName = targetNetBIOSName
+        self.targetNetAddresses = targetNetAddresses
+        self.loadBalanceInfo = loadBalanceInfo
+        self.routingToken = routingToken
+        self.username = username
+        self.domain = domain
+        self.passwordCookie = passwordCookie
+        self.passwordIsPKEncrypted = passwordIsPKEncrypted
+        self.redirectionGuid = redirectionGuid
+        self.targetCertificate = targetCertificate
+        self.noRedirect = noRedirect
+    }
+
+    init(_ pdu: RDPServerRedirectionPDU) {
+        self.init(
+            sessionID: pdu.sessionID,
+            targetHost: pdu.targetHost,
+            targetFQDN: pdu.targetFQDN,
+            targetNetAddress: pdu.targetNetAddress,
+            targetNetBIOSName: pdu.targetNetBIOSName,
+            targetNetAddresses: pdu.targetNetAddresses,
+            loadBalanceInfo: pdu.loadBalanceInfo,
+            routingToken: pdu.routingToken,
+            username: pdu.username,
+            domain: pdu.domain,
+            passwordCookie: pdu.passwordCookie,
+            passwordIsPKEncrypted: pdu.flags.contains(.passwordIsPKEncrypted),
+            redirectionGuid: pdu.redirectionGuid,
+            targetCertificate: pdu.targetCertificate,
+            noRedirect: pdu.flags.contains(.noRedirect)
+        )
+    }
+}
+
+/// Maps a Server Redirection PDU to the next ``RDPConnectionConfiguration``.
+/// Runs synchronously on the connection thread because ``RDPSessionClient/run`` blocks.
+/// Return `nil` to stop following the redirection; throw to fail the run with that error.
+public final class RDPServerRedirectionHandler: Sendable, Equatable {
+    public typealias Transform = @Sendable (
+        _ current: RDPConnectionConfiguration,
+        _ redirection: RDPServerRedirection
+    ) throws -> RDPConnectionConfiguration?
+
+    private let transform: Transform
+
+    public init(_ transform: @escaping Transform) {
+        self.transform = transform
+    }
+
+    public func resolve(
+        current: RDPConnectionConfiguration,
+        redirection: RDPServerRedirection
+    ) throws -> RDPConnectionConfiguration? {
+        try transform(current, redirection)
+    }
+
+    public static func == (lhs: RDPServerRedirectionHandler, rhs: RDPServerRedirectionHandler) -> Bool {
+        lhs === rhs
+    }
+}
+
 struct RDPServerRedirectionPDU: Equatable, Sendable {
     struct Flags: OptionSet, Equatable, Sendable {
         let rawValue: UInt32

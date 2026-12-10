@@ -202,12 +202,33 @@ public struct RDPSessionClient: Sendable {
                 continue
             }
             guard let redirection = connection.redirection,
-                  configuration.redirectionDepth < 2,
-                  let redirected = configuration.redirected(by: redirection)
+                  configuration.redirectionDepth < 2
             else {
                 return report
             }
-            configuration = redirected
+            let redirected: RDPConnectionConfiguration?
+            if let handler = configuration.serverRedirectionHandler {
+                guard !redirection.flags.contains(.noRedirect) else {
+                    return report
+                }
+                do {
+                    redirected = try handler.resolve(
+                        current: configuration,
+                        redirection: RDPServerRedirection(redirection)
+                    )
+                } catch {
+                    return try onConnectionError(connection, error)
+                }
+            } else {
+                redirected = configuration.redirected(by: redirection)
+            }
+            guard var nextConfiguration = redirected else {
+                return report
+            }
+            if nextConfiguration.redirectionDepth <= configuration.redirectionDepth {
+                nextConfiguration.redirectionDepth = configuration.redirectionDepth + 1
+            }
+            configuration = nextConfiguration
         }
     }
 }

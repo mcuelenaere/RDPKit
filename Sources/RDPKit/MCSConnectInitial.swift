@@ -83,7 +83,11 @@ private enum ClientClusterFlags {
 
     static func flags(redirectedSessionID: UInt32?) -> UInt32 {
         var flags = defaults
-        if redirectedSessionID != nil {
+        // [MS-RDPBCGR] 2.2.1.3.5: REDIRECTED_SESSIONID_FIELD_VALID with session ID 0
+        // requests the administrative/console session, which non-admin AVD logons fail
+        // with "The requested session access is denied". Set the flag only for a non-zero
+        // redirected session ID, matching FreeRDP's gcc_write_client_cluster_data.
+        if let redirectedSessionID, redirectedSessionID != 0 {
             flags |= redirectedSessionIDFieldValid
         }
         return flags
